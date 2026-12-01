@@ -120,6 +120,66 @@ async function chatFixture(
   };
 }
 
+test("недоступный сервер оставляет в чатах одну ошибку и одну кнопку повтора", async ({ page }) => {
+  await chatFixture(page, [direct]);
+  let available = false;
+  const failures: string[] = [];
+  await page.route(/\/backend\/(users\/me|chats\/)$/, (route) => {
+    if (available) return route.fallback();
+    failures.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 503, json: { detail: "backend_unavailable" } });
+  });
+  await page.goto("/chats");
+  const error = page.getByRole("alert");
+  const retry = page.getByRole("button", { name: "Повторить", exact: true });
+  await expect(error).toHaveText(/Не удалось связаться с сервером/);
+  await expect(retry).toHaveCount(1);
+  expect(failures.filter((path) => path.endsWith("/users/me"))).toHaveLength(3);
+  expect(failures.filter((path) => path.endsWith("/chats/"))).toHaveLength(3);
+  available = true;
+  await retry.click();
+  await expect(page.getByRole("link", { name: new RegExp(direct.title) })).toBeVisible();
+  await expect(error).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+});
+
+test("краткий сбой прокси при переходе между вкладками не показывает ошибку", async ({ page }) => {
+  await chatFixture(page);
+  const pendingFailures = new Set(["/backend/workplaces/", "/backend/users/me"]);
+  const failed: string[] = [];
+  await page.route(/\/backend\/(workplaces\/|users\/me)$/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (!pendingFailures.delete(path)) return route.fallback();
+    failed.push(path);
+    return path.endsWith("/users/me")
+      ? route.abort("connectionrefused")
+      : route.fulfill({ status: 503, json: { detail: "backend_unavailable" } });
+  });
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seenAlerts: seen });
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element) {
+            if (node.matches('[role="alert"]')) seen.push(node.textContent ?? "");
+            for (const alert of node.querySelectorAll('[role="alert"]'))
+              seen.push(alert.textContent ?? "");
+          }
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto("/calendar?workplace=11&month=2026-10");
+  await expect(page.getByRole("group", { name: "Дни месяца" })).toBeVisible();
+  expect(failed.sort()).toEqual(["/backend/users/me", "/backend/workplaces/"]);
+  pendingFailures.add("/backend/users/me");
+  await page.getByRole("link", { name: "Настройки", exact: true }).click();
+  await expect(page.getByLabel("Имя", { exact: true })).toHaveValue(owner.first_name);
+  expect(failed).toHaveLength(3);
+  expect(await page.evaluate(() => (window as Window & { seenAlerts?: string[] }).seenAlerts)).toEqual([]);
+});
+
 test("личный чат из сотрудников показывает подтверждённые сообщения и время в списке", async ({
   page,
 }) => {

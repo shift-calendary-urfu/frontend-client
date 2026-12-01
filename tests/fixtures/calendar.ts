@@ -123,6 +123,36 @@ export function calendarFixture() {
         ? response(found)
         : response({ detail: "Employee not found" }, 404);
     }
+    if (path === "/shifts/my/" && method === "GET") {
+      const start = url.searchParams.get("start_date")!;
+      const days = Number(url.searchParams.get("days"));
+      if (!start || days < 1 || days > 31)
+        return response({ detail: "Invalid period" }, 422);
+      const end = new Date(Date.parse(start) + days * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      const ownedShifts = state.shifts
+        .filter((shift) =>
+          shift.date >= start &&
+          shift.date < end &&
+          state.employees.some(
+            (employee) =>
+              employee.id === shift.employee_id &&
+              employee.user_id === state.me.id &&
+              employee.is_active,
+          ),
+        )
+        .map(({ id, date, start_time, end_time, notes, workplace_id }) => {
+          const { name, address, workplace_type } = state.points.find(
+            (workplace) => workplace.id === workplace_id,
+          )!;
+          return {
+            id, date, start_time, end_time, notes, status: "planned",
+            workplace: { id: workplace_id, name, address, workplace_type },
+          };
+        });
+      return response({ shifts: ownedShifts });
+    }
     if (path.startsWith("/shifts/")) {
       const id = Number(url.searchParams.get("workplace_id"));
       if (!id) throw new Error("A shift request must specify workplace_id");
@@ -137,6 +167,15 @@ export function calendarFixture() {
         );
       if (method !== "GET" && !writable)
         return response({ detail: "Forbidden" }, 403);
+      if (path === "/shifts/bulk/" && method === "DELETE") {
+        if (body!.workplace_id !== id || !body!.ids_to_delete.length || body!.ids_to_delete.length > 1000)
+          return response({ detail: "Invalid batch" }, 422);
+        const before = state.shifts.length;
+        state.shifts = state.shifts.filter(
+          (shift) => shift.workplace_id !== id || !body!.ids_to_delete.includes(shift.id),
+        );
+        return response({ message: `Успешно удалено смен: ${before - state.shifts.length}` });
+      }
       if (path === "/shifts/calendar/") {
         const from = url.searchParams.get("date_from"),
           to = url.searchParams.get("date_to");
@@ -207,12 +246,6 @@ export function calendarFixture() {
         const found = state.shifts.filter(
           (s) => s.workplace_id === id && s.date === date,
         );
-        if (method === "DELETE") {
-          state.shifts = state.shifts.filter(
-            (s) => s.workplace_id !== id || s.date !== date,
-          );
-          return response({ message: "Смены успешно удалены" });
-        }
         return found.length
           ? response(found)
           : response({ detail: "Shifts not found or not active" }, 404);

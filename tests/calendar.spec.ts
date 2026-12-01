@@ -66,6 +66,159 @@ async function chooseTime(page: Page, label: string, value: string) {
   await dialog.getByRole("button", { name: "Готово" }).click();
 }
 
+test("массовое удаление отправляет только выбранные смены дня", async ({ page }) => {
+  const fixture = calendarFixture();
+  fixture.state.shifts.push(
+    { ...shift, id: 303, start_time: "18:00:00", end_time: "20:00:00" },
+    { ...shift, id: 304, date: "2026-10-24" },
+    { ...shift, id: 305, workplace_id: 12 },
+  );
+  await open(page, "/calendar/2026-10-23?workplace=11", undefined, fixture);
+  await page.getByText("Выбрать смены для удаления", { exact: true }).click();
+  const selection = page.getByRole("group", { name: "Смены для удаления" });
+  const selectAll = selection.getByRole("checkbox", { name: "Выбрать все смены дня" });
+  await selectAll.check();
+  await selection.getByRole("checkbox", { name: /Петров Пётр.*09:00–15:30/ }).uncheck();
+  const remove = selection.getByRole("button", { name: "Удалить выбранные (2)" });
+  await remove.click();
+  const confirm = page.getByRole("alertdialog", { name: "Удалить выбранные смены?" });
+  await confirm.getByRole("button", { name: "Оставить" }).click();
+  expect(fixture.state.shifts).toHaveLength(5);
+  await remove.click();
+  const deletion = page.waitForRequest("**/backend/shifts/bulk/?workplace_id=11");
+  await confirm.getByRole("button", { name: "Удалить", exact: true }).click();
+  const request = await deletion;
+  expect(request.method()).toBe("DELETE");
+  expect(request.postDataJSON()).toEqual({ workplace_id: 11, ids_to_delete: [302, 303] });
+  await expect(page.getByText("Выбранное расписание удалено.")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Петров Пётр 09:00–15:30/ })).toBeVisible();
+  expect(fixture.state.shifts.map(({ id }) => id)).toEqual([301, 304, 305]);
+});
+
+test("удаление за период находит деактивированного сотрудника и отправляет выбранные ID с разных дат", async ({
+  page,
+}) => {
+  const fixture = calendarFixture();
+  fixture.state.employees[0].is_active = false;
+  fixture.state.shifts.push(
+    { ...shift, id: 303, start_time: "18:00:00", end_time: "20:00:00" },
+    { ...shift, id: 304, date: "2026-10-29" },
+    { ...shift, id: 305, date: "2026-11-04" },
+    { ...shift, id: 306, date: "2026-10-22" },
+    { ...shift, id: 307, workplace_id: 12 },
+  );
+  const calendarReads: URL[] = [];
+  const deletes: unknown[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/backend/shifts/calendar/") calendarReads.push(url);
+    if (url.pathname === "/backend/shifts/bulk/" && request.method() === "DELETE")
+      deletes.push({ query: url.search, body: request.postDataJSON() });
+  });
+  await open(page, "/calendar?workplace=11&month=2026-10", undefined, fixture);
+  const entry = page.getByRole("link", { name: "Массовое удаление" });
+  await entry.click();
+
+  const dialog = page.getByRole("dialog", { name: "Массовое удаление" });
+  const begin = dialog.getByLabel("Начало периода");
+  const end = dialog.getByLabel("Конец периода");
+  const filter = dialog.getByRole("combobox", { name: "Сотрудник" });
+  const show = dialog.getByRole("button", { name: "Показать смены" });
+  await expect(begin).toHaveValue("2026-10-01");
+  await expect(end).toHaveValue("2026-10-31");
+  await filter.selectOption("101");
+  expect(await filter.locator("option:checked").textContent()).toBe("Петров Пётр");
+  const remove = dialog.getByRole("button", { name: /^Удалить выбранные/ });
+  await expect(remove).toBeDisabled();
+  const selectAll = dialog.getByRole("checkbox", { name: "Выбрать все найденные смены" });
+  await selectAll.check();
+  await expect(remove).toHaveText("Удалить выбранные (4)");
+
+  const readsBefore = calendarReads.length;
+  await begin.fill("2026-10-23");
+  await end.fill("2026-10-22");
+  await show.click();
+  await expect(dialog.getByRole("alert")).toContainText("Конец не может быть раньше начала.");
+  await expect(remove).toBeDisabled();
+  expect(calendarReads).toHaveLength(readsBefore);
+  await end.fill("2026-11-05");
+  await show.click();
+  await expect(filter).toHaveValue("101");
+  await expect(remove).toBeDisabled();
+  expect(Object.fromEntries(calendarReads.at(-1)!.searchParams)).toEqual({
+    workplace_id: "11",
+    date_from: "2026-10-23",
+    date_to: "2026-11-05",
+  });
+  await expect(dialog.getByRole("checkbox", { name: /Смирнова Анна/ })).toHaveCount(0);
+  await expect(dialog.getByRole("list", { name: /^Смены за 22 октября/ })).toHaveCount(0);
+  await noOverflow(page);
+  await selectAll.check();
+  const firstDay = dialog.getByRole("list", { name: /^Смены за 23 октября/ });
+  await firstDay.getByRole("checkbox", { name: /18:00–20:00/ }).uncheck();
+  await expect(remove).toHaveText("Удалить выбранные (3)");
+  await expect(remove).toBeInViewport();
+  await remove.click();
+  const confirmation = page.getByRole("alertdialog", { name: "Удалить выбранные смены?" });
+  await expect(confirmation).toContainText(/Машинная.*Петров Пётр.*23 октября.*5 ноября.*Будет удалено смен: 3/);
+  await confirmation.getByRole("button", { name: "Оставить" }).click();
+  expect(deletes).toHaveLength(0);
+  await remove.click();
+  await confirmation.getByRole("button", { name: "Удалить", exact: true }).click();
+  await expect(dialog.getByText("Выбранные смены удалены.")).toBeVisible();
+  await expect(firstDay.getByRole("checkbox", { name: /18:00–20:00/ })).toBeVisible();
+  await expect(remove).toBeDisabled();
+  expect(deletes).toEqual([{ query: "?workplace_id=11", body: {
+    workplace_id: 11, ids_to_delete: [301, 304, 305],
+  } }]);
+  expect(fixture.state.shifts.map(({ id }) => id)).toEqual([302, 303, 306, 307]);
+
+  await dialog.getByRole("button", { name: "Закрыть" }).click();
+  await expect(page).toHaveURL("/calendar?workplace=11&month=2026-10");
+  await expect(entry).toBeFocused();
+  await expect(page.getByRole("link", { name: /^23 октября 2026.*смен: 2/ })).toBeVisible();
+});
+
+test("Главная показывает неделю личных смен и фильтрует точки без запроса", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-10-23T12:00:00Z"));
+  const fixture = calendarFixture();
+  fixture.state.employees.push({ ...employee, id: 104, workplace_id: 12 });
+  fixture.state.shifts.push(
+    { ...shift, id: 303, workplace_id: 12, employee_id: 104, date: "2026-10-24", notes: null },
+    { ...shift, id: 304, date: "2026-11-01" },
+  );
+  const periods: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/backend/shifts/my/") periods.push(url.search);
+  });
+  await open(page, "/", "employee", fixture);
+  await expect(page.getByRole("link", { name: "Главная", exact: true }))
+    .toHaveAttribute("aria-current", "page");
+  const schedule = page.getByRole("list", { name: "Личные смены по дням" });
+  const first = schedule.getByRole("list", { name: /^Смены на 23 октября/ });
+  await expect(first.getByRole("listitem")).toHaveCount(1);
+  await expect(first).toContainText("Машинная");
+  await expect(first).toContainText("09:00–15:30");
+  await expect(first).toContainText("Запланирована");
+  await expect(first).not.toContainText("15:30–21:00");
+  const second = schedule.getByRole("list", { name: /^Смены на 24 октября/ });
+  await expect(second).toContainText("Центральная");
+  await expect(second).toContainText("Описание отсутствует");
+  await noOverflow(page);
+  const filter = page.getByLabel("Рабочая точка", { exact: true });
+  await filter.selectOption("12");
+  await expect(first).toHaveCount(0);
+  await expect(second).toBeVisible();
+  expect(periods).toEqual(["?start_date=2026-10-23&days=7"]);
+  await page.getByRole("button", { name: "Следующая неделя" }).click();
+  await expect(page.getByText("На выбранный период нет смен в этой рабочей точке")).toBeVisible();
+  await expect(filter).toHaveValue("12");
+  await filter.selectOption("");
+  await expect(schedule).toContainText("Машинная");
+  expect(periods).toEqual(["?start_date=2026-10-23&days=7", "?start_date=2026-10-30&days=7"]);
+});
+
 test("календарь: создание, правка, копирование и удаление без затрагивания других дней", async ({
   page,
 }, testInfo) => {
@@ -232,6 +385,14 @@ test("обычный сотрудник просматривает календ�
     "только владелец или администратор",
   );
   await expect(page.getByRole("button", { name: "Сохранить" })).toHaveCount(0);
+  await page.goto("/calendar?workplace=11&month=2026-10");
+  await expect(page.getByRole("group", { name: "Дни месяца" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Массовое удаление" })).toHaveCount(0);
+  await page.goto("/calendar/bulk-delete?workplace=11&month=2026-10");
+  await expect(page.getByRole("alert")).toContainText(
+    "Удалять смены может только владелец или администратор",
+  );
+  await expect(page.getByRole("button", { name: /^Удалить выбранные/ })).toHaveCount(0);
 });
 test("администратор может открыть создание смены", async ({ page }) => {
   await open(page, "/calendar/2026-10-23?workplace=11", "admin");

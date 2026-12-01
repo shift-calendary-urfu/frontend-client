@@ -131,13 +131,20 @@ export function Chats() {
     },
   );
 
+  const status = {
+    loading: (!profile.data && profile.loading) || (!chats.data && chats.loading),
+    error: chats.error || profile.error,
+    retry: () => {
+      if (chats.error) chats.retry();
+      if (profile.error) profile.retry();
+    },
+  };
   if (rawChatId === undefined)
     return (
       <ChatList
-        chats={chats}
+        chats={chats.data}
         connection={socket.state}
-        profileError={profile.error}
-        retryProfile={profile.retry}
+        status={status}
       />
     );
 
@@ -161,8 +168,8 @@ export function Chats() {
         К чатам
       </Link>
       <h1>Чат</h1>
-      <LoadState {...(chats.data ? profile : chats)} />
-      {chats.data && !chat && (
+      <LoadState {...status} />
+      {chats.data && !chats.loading && !chats.error && !chat && (
         <Notice text="Чат не найден или у вас больше нет доступа." error />
       )}
     </main>
@@ -184,29 +191,25 @@ function ConnectionStatus({ state }: { state: Socket["state"] }) {
 function ChatList({
   chats,
   connection,
-  profileError,
-  retryProfile,
+  status,
 }: {
-  chats: ReturnType<typeof useResource<ChatSummary[]>>;
+  chats: ChatSummary[] | null;
   connection: Socket["state"];
-  profileError: string;
-  retryProfile: () => void;
+  status: Parameters<typeof LoadState>[0];
 }) {
   return (
     <main className="page workspace-page chat-list-page">
       <header className="page-heading">
         <h1>Чаты</h1>
       </header>
-      {profileError ? (
-        <LoadState loading={false} error={profileError} retry={retryProfile} />
-      ) : (
+      <LoadState {...status} />
+      {!status.loading && !status.error && (
         <ConnectionStatus state={connection} />
       )}
-      {(!chats.data || chats.error) && <LoadState {...chats} />}
-      {chats.data &&
-        (chats.data.length ? (
+      {chats &&
+        (chats.length ? (
           <ul className="chat-list" aria-label="Список чатов">
-            {chats.data.map((chat) => (
+            {chats.map((chat) => (
               <li key={chat.id}>
                 <Link to={`/chats/${chat.id}`} className="chat-list-entry">
                   <ChatAvatar chat={chat} />

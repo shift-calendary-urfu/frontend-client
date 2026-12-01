@@ -40,6 +40,7 @@ beforeEach(() => {
       return response(tokens);
     if (url.endsWith("/auth/register")) return response(profile, 201);
     if (url.endsWith("/workplaces/")) return response([]);
+    if (url.includes("/shifts/my/?")) return response({ shifts: [] });
     if (url.endsWith("/users/me/password"))
       return response({ message: "Password updated" });
     if (url.endsWith("/users/me"))
@@ -70,7 +71,7 @@ async function loginAndOpenSettings() {
   await user.type(screen.getByLabelText("Email"), profile.email);
   await user.type(screen.getByLabelText("Пароль"), "Password123");
   await user.click(screen.getByRole("button", { name: "Войти", exact: true }));
-  await screen.findByRole("heading", { name: "Рабочие точки" });
+  await screen.findByRole("heading", { name: "Личный календарь" });
   await user.click(
     within(screen.getByRole("navigation")).getByRole("link", {
       name: "Настройки",
@@ -81,17 +82,17 @@ async function loginAndOpenSettings() {
   await screen.findByDisplayValue("Иван");
   return user;
 }
-test("settings защищены, вход передаёт form-urlencoded и открывает список ПВЗ", async () => {
+test("settings защищены, вход передаёт form-urlencoded и открывает Главную", async () => {
   const user = start("/settings");
   expect(screen.getByRole("heading").textContent).toContain("Войдите");
   await user.type(screen.getByLabelText("Email"), profile.email);
   await user.type(screen.getByLabelText("Пароль"), "Password123");
   await user.click(screen.getByRole("button", { name: "Войти", exact: true }));
-  await screen.findByRole("heading", { name: "Рабочие точки" });
+  await screen.findByRole("heading", { name: "Личный календарь" });
   const nav = within(screen.getByRole("navigation"));
   expect(
     nav
-      .getByRole("link", { name: "Точки", exact: true })
+      .getByRole("link", { name: "Главная", exact: true })
       .getAttribute("aria-current"),
   ).toBe("page");
   expect(screen.queryByRole("heading", { name: "Настройки" })).toBeNull();
@@ -229,7 +230,8 @@ test("422 не показывает input и не повторяет запис�
 });
 test("сетевые ошибки отображаются, повтор загрузки восстанавливает профиль", async () => {
   await api.login(profile.email, "Password123");
-  fetchMock.mockRejectedValueOnce(new Error("offline"));
+  for (let attempt = 0; attempt < 3; attempt++)
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
   const user = start("/settings");
   await screen.findByRole("alert");
   await user.click(

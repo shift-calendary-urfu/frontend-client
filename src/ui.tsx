@@ -60,13 +60,14 @@ export function Notice({
   ) : null;
 }
 export function Icon({ name }: { name: string }) {
+  const asset = icons[name];
   return (
     <span
       className={`icon icon-${name}`}
-      style={{
-        maskImage: `url(${icons[name]})`,
-        WebkitMaskImage: `url(${icons[name]})`,
-      }}
+      style={asset ? {
+        maskImage: `url(${asset})`,
+        WebkitMaskImage: `url(${asset})`,
+      } : undefined}
       aria-hidden="true"
     />
   );
@@ -105,7 +106,8 @@ export function LegalLinks({ policyOnly = false }: { policyOnly?: boolean }) {
 }
 export function AppNavigation({ inactive = false }: { inactive?: boolean }) {
   const entries = [
-    { label: "Точки", icon: "home", to: "/workplaces" },
+    { label: "Главная", icon: "home", to: "/" },
+    { label: "Точки", icon: "point", to: "/workplaces" },
     { label: "Сотрудники", icon: "people", to: "/employees" },
     { label: "Календарь", icon: "calendar", to: "/calendar" },
     { label: "Чаты", icon: "chat", to: "/chats" },
