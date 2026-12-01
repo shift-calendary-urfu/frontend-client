@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { Shift, ShiftCalendar, ShiftDuplicate } from "./api";
-import { dateLabel, monthCells, monthLabel } from "./calendar-utils";
+import { dateLabel, monthBounds, parseDate } from "./calendar-utils";
 import { Notice } from "./ui";
 
 const presets = {
@@ -12,6 +12,9 @@ export type ShiftCycle = {
   mode: "manual" | keyof typeof presets | "custom";
   workdays: string;
   daysOff: string;
+  period: "month" | "custom";
+  from: string;
+  to: string;
 };
 
 const options: { mode: ShiftCycle["mode"]; title: string }[] = [
@@ -21,25 +24,36 @@ const options: { mode: ShiftCycle["mode"]; title: string }[] = [
   { mode: "custom", title: "Свой график" },
 ];
 
-export const initialShiftCycle: ShiftCycle = {
-  mode: "manual",
-  workdays: "3",
-  daysOff: "1",
-};
+const periodOptions = [
+  { period: "month", title: "До конца месяца" },
+  { period: "custom", title: "Свой период" },
+] as const;
 
-type CyclePlan = { dates: string[]; error: string };
+export function initialShiftCycle(date: string): ShiftCycle {
+  return {
+    mode: "manual",
+    workdays: "3",
+    daysOff: "1",
+    period: "month",
+    from: date,
+    to: monthBounds(date.slice(0, 7)).to,
+  };
+}
+
+type DateRange = { from: string; to: string };
+type CyclePlan = { range: DateRange | null; dates: string[]; error: string };
+const dayMs = 86_400_000;
 
 // UTC midnights let us count calendar days across daylight-saving changes.
 function dayNumber(date: string) {
-  return Date.parse(date) / 86_400_000;
+  return Date.parse(date) / dayMs;
 }
 
 export function planShiftCycle(
   cycle: ShiftCycle,
   sourceDate: string,
-  month: string,
 ): CyclePlan {
-  if (cycle.mode === "manual") return { dates: [], error: "" };
+  if (cycle.mode === "manual") return { range: null, dates: [], error: "" };
 
   const [work, rest] =
     cycle.mode === "custom"
@@ -50,21 +64,37 @@ export function planShiftCycle(
   const length = work + rest;
   if (!Number.isSafeInteger(length) || work < 1 || rest < 0)
     return {
+      range: null,
       dates: [],
       error: "Укажите целые числа. Минимум один рабочий день и ноль выходных.",
     };
 
+  const range =
+    cycle.period === "custom"
+      ? { from: cycle.from, to: cycle.to }
+      : { from: sourceDate, to: monthBounds(sourceDate.slice(0, 7)).to };
+  if (!parseDate(range.from) || !parseDate(range.to) || range.from > range.to)
+    return {
+      range: null,
+      dates: [],
+      error:
+        "Укажите начало и конец периода. Конец не может быть раньше начала.",
+    };
+
   const source = dayNumber(sourceDate);
-  const dates = monthCells(month).filter((date): date is string => {
-    if (!date || date === sourceDate) return false;
-    const offset = (dayNumber(date) - source) % length;
-    return (offset < 0 ? offset + length : offset) < work;
-  });
+  const end = dayNumber(range.to);
+  const dates: string[] = [];
+  for (let day = dayNumber(range.from); day <= end; day++) {
+    const offset = (day - source) % length;
+    if (day !== source && (offset < 0 ? offset + length : offset) < work)
+      dates.push(new Date(day * dayMs).toISOString().slice(0, 10));
+  }
   return {
+    range,
     dates,
     error: dates.length
       ? ""
-      : "В этом месяце нет дат для копирования по выбранному циклу.",
+      : "В этом периоде нет дат для копирования по выбранному циклу.",
   };
 }
 
@@ -75,7 +105,7 @@ function slotKey(shift: Shift) {
   return `${shift.employee_id}/${start}/${end}`;
 }
 
-export function planMonthlyCopies(
+export function planShiftCopies(
   dates: string[],
   sources: Shift[],
   calendar: ShiftCalendar,
@@ -109,13 +139,19 @@ export function ShiftCycleEditor({
   value,
   plan,
   sourceDate,
-  month,
+  dates,
+  excludedCount,
+  removeDate,
+  restoreDates,
   onChange,
 }: {
   value: ShiftCycle;
   plan: CyclePlan;
   sourceDate: string;
-  month: string;
+  dates: string[];
+  excludedCount: number;
+  removeDate: (date: string) => void;
+  restoreDates: () => void;
   onChange: (value: ShiftCycle) => void;
 }) {
   const group = useId();
@@ -128,78 +164,135 @@ export function ShiftCycleEditor({
       : value.mode;
 
   return (
-    <details className="calendar-extra shift-cycle">
-      <summary>
-        Автозаполнение
-        {repeating && ` · ${modeTitle}`}
-      </summary>
-      <div className="shift-cycle-panel">
-        <fieldset className="shift-cycle-patterns">
-          <legend className="sr-only">График</legend>
-          {options.map(({ mode, title }) => (
-            <label key={mode}>
-              <input
-                className="sr-only"
-                type="radio"
-                name={group}
-                checked={value.mode === mode}
-                onChange={() => onChange({ ...value, mode })}
-              />
-              <span>{title}</span>
-            </label>
-          ))}
-        </fieldset>
-        {repeating && (
-          <>
-            <p className="hint">
-              На весь {monthLabel(month)} · исходный день {dateLabel(sourceDate)}
-            </p>
-            {value.mode === "custom" && (
-              <div className="shift-cycle-fields">
-                <label className="field">
-                  <span>Рабочих дней подряд</span>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    step={1}
-                    value={value.workdays}
-                    onChange={(event) =>
-                      onChange({ ...value, workdays: event.target.value })
-                    }
-                  />
-                </label>
-                <label className="field">
-                  <span>Выходных подряд</span>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    step={1}
-                    value={value.daysOff}
-                    onChange={(event) =>
-                      onChange({ ...value, daysOff: event.target.value })
-                    }
-                  />
-                </label>
-              </div>
-            )}
-            <Notice text={plan.error} error />
-            {!!plan.dates.length && (
-              <details className="shift-cycle-preview">
-                <summary>Даты копирования · {plan.dates.length}</summary>
-                <ul className="shift-cycle-dates" aria-label="Даты по графику">
-                  {plan.dates.map((date) => (
-                    <li key={date}>
-                      <time dateTime={date}>{dateLabel(date)}</time>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </>
-        )}
-      </div>
-    </details>
+    <section className="shift-cycle" aria-labelledby={`${group}-title`}>
+      <details className="calendar-extra">
+        <summary id={`${group}-title`}>
+          Автозаполнение
+          {repeating && ` · ${modeTitle}`}
+        </summary>
+        <div className="shift-cycle-panel">
+          <fieldset className="shift-cycle-patterns">
+            <legend className="sr-only">График</legend>
+            {options.map(({ mode, title }) => (
+              <label key={mode}>
+                <input
+                  className="sr-only"
+                  type="radio"
+                  name={group}
+                  checked={value.mode === mode}
+                  onChange={() => onChange({ ...value, mode })}
+                />
+                <span>{title}</span>
+              </label>
+            ))}
+          </fieldset>
+          {repeating && (
+            <>
+              {value.mode === "custom" && (
+                <div className="shift-cycle-fields">
+                  <label className="field">
+                    <span>Рабочих дней подряд</span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      step={1}
+                      value={value.workdays}
+                      onChange={(event) =>
+                        onChange({ ...value, workdays: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Выходных подряд</span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      step={1}
+                      value={value.daysOff}
+                      onChange={(event) =>
+                        onChange({ ...value, daysOff: event.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+              )}
+              <fieldset className="shift-cycle-patterns shift-cycle-period">
+                <legend>Период</legend>
+                {periodOptions.map(({ period, title }) => (
+                  <label key={period}>
+                    <input
+                      className="sr-only"
+                      type="radio"
+                      name={`${group}-period`}
+                      checked={value.period === period}
+                      onChange={() => onChange({ ...value, period })}
+                    />
+                    <span>{title}</span>
+                  </label>
+                ))}
+              </fieldset>
+              {value.period === "custom" && (
+                <div className="shift-cycle-fields">
+                  <label className="field">
+                    <span>Начало периода</span>
+                    <input
+                      type="date"
+                      value={value.from}
+                      onChange={(event) =>
+                        onChange({ ...value, from: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Конец периода</span>
+                    <input
+                      type="date"
+                      value={value.to}
+                      onChange={(event) =>
+                        onChange({ ...value, to: event.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+              )}
+              <p className="hint">Исходный день — {dateLabel(sourceDate)}</p>
+            </>
+          )}
+        </div>
+      </details>
+      <Notice text={plan.error} error />
+      {(dates.length > 0 || excludedCount > 0) && (
+        <div className="shift-cycle-selection">
+          <h3>Даты копирования · {dates.length}</h3>
+          {dates.length > 0 && (
+            <ul className="copy-date-list" aria-label="Выбранные даты">
+              {dates.map((date) => (
+                <li key={date}>
+                  <button
+                    type="button"
+                    onClick={() => removeDate(date)}
+                    aria-label={`Убрать дату ${dateLabel(date)}`}
+                  >
+                    <time dateTime={date}>{dateLabel(date)}</time>
+                    <span aria-hidden="true"> ×</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {excludedCount > 0 && (
+            <button
+              type="button"
+              className="restore-copy-dates"
+              onClick={restoreDates}
+            >
+              Восстановить исключённые даты ({excludedCount})
+            </button>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

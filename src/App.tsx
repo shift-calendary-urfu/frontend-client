@@ -23,6 +23,8 @@ import { Employees, EmployeeEditor } from "./employees";
 import { useMutation } from "./management-ui";
 import { MonthlyReports } from "./reports";
 import { Chats } from "./chats";
+import { Home } from "./home";
+import { BulkShiftRemoval } from "./bulk-shift-removal";
 import {
   CalendarLayout,
   CalendarMonth,
@@ -88,7 +90,7 @@ function Login() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (hasSession()) return <Navigate to="/workplaces" replace />;
+  if (hasSession()) return <Navigate to="/" replace />;
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -96,7 +98,7 @@ function Login() {
     setError("");
     try {
       await api.login(email.trim(), password);
-      navigate("/workplaces", { replace: true });
+      navigate("/", { replace: true });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -152,7 +154,7 @@ function Register() {
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (hasSession()) return <Navigate to="/workplaces" replace />;
+  if (hasSession()) return <Navigate to="/" replace />;
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -481,6 +483,7 @@ export function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route element={<ProtectedLayout />}>
+        <Route index element={<Home />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/settings/password" element={<ChangePassword />} />
         <Route path="/workplaces" element={<Workplaces />} />
@@ -495,6 +498,7 @@ export function App() {
         <Route path="/reports/monthly" element={<MonthlyReports />} />
         <Route path="/calendar" element={<CalendarLayout />}>
           <Route index element={<CalendarMonth />} />
+          <Route path="bulk-delete" element={<BulkShiftRemoval />} />
           <Route path=":date" element={<CalendarDay />} />
           <Route path=":date/shift/add" element={<ShiftEditor />} />
           <Route path=":date/shift/:shiftId/edit" element={<ShiftEditor />} />
@@ -512,7 +516,7 @@ export function App() {
       <Route
         path="*"
         element={
-          <Navigate to={hasSession() ? "/workplaces" : "/login"} replace />
+          <Navigate to={hasSession() ? "/" : "/login"} replace />
         }
       />
     </Routes>

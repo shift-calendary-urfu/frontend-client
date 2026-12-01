@@ -65,6 +65,13 @@ export type ShiftCreate = Pick<
 >;
 export type ShiftUpdate = Pick<Shift, "start_time" | "end_time">;
 export type ShiftCalendar = Record<string, Shift[]>;
+export type PersonalShift = Pick<
+  Shift,
+  "id" | "date" | "start_time" | "end_time" | "notes"
+> & {
+  status: string;
+  workplace: Pick<Workplace, "id" | "name" | "address" | "workplace_type">;
+};
 export type ShiftDuplicate = { shift_ids: number[]; dates: string[] };
 export type ShiftDuplicateResult = {
   count_duplicated_shifts_created: number;
@@ -176,6 +183,10 @@ const labels: Record<string, string> = {
   month: "Месяц отчёта",
   year: "Год отчёта",
 };
+const connectionError =
+  "Не удалось связаться с сервером. Проверьте подключение и попробуйте снова.";
+const gatewayStatuses = [502, 503, 504];
+
 async function parse(response: Response) {
   const data = await response.json().catch(() => null);
   if (!response.ok) {
@@ -213,6 +224,7 @@ async function parse(response: Response) {
     if (data?.detail === "Current password is not matching.")
       message = "Текущий пароль указан неверно.";
     if (response.status === 401) message = "Сессия истекла. Войдите снова.";
+    if (gatewayStatuses.includes(response.status)) message = connectionError;
     throw new ApiError(message, response.status, data?.detail);
   }
   return data;
@@ -220,15 +232,27 @@ async function parse(response: Response) {
 async function send(path: string, init: RequestInit) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
+  const retryDelays = init.method === "GET" ? [200, 600] : [];
   try {
-    return await fetch(`${base}${path}`, {
-      ...init,
-      signal: controller.signal,
-    });
-  } catch {
-    throw new ApiError(
-      "Не удалось связаться с сервером. Проверьте подключение и попробуйте снова.",
-    );
+    for (let attempt = 0; !controller.signal.aborted; attempt++) {
+      const delay = retryDelays[attempt];
+      let response: Response | undefined;
+      try {
+        response = await fetch(`${base}${path}`, {
+          ...init,
+          signal: controller.signal,
+        });
+      } catch {
+        if (delay === undefined || controller.signal.aborted) break;
+      }
+      if (response) {
+        if (delay === undefined || !gatewayStatuses.includes(response.status))
+          return response;
+        void response.body?.cancel().catch(() => undefined);
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, delay));
+    }
+    throw new ApiError(connectionError);
   } finally {
     clearTimeout(timer);
   }
@@ -399,6 +423,10 @@ export const api = {
       request(`/employees/${employeeId}?workplace_id=${workplaceId}`, "DELETE"),
   },
   shifts: {
+    mine: (startDate: string, days: number): Promise<{ shifts: PersonalShift[] }> =>
+      request(
+        `/shifts/my/?${new URLSearchParams({ start_date: startDate, days: String(days) })}`,
+      ),
     calendar: (
       workplaceId: number,
       from: string,
@@ -434,14 +462,24 @@ export const api = {
       shiftId: number,
     ): Promise<{ message: string }> =>
       request(`/shifts/${shiftId}?workplace_id=${workplaceId}`, "DELETE"),
-    removeDay: (
-      workplaceId: number,
-      date: string,
-    ): Promise<{ message: string }> =>
-      request(
-        `/shifts/?${new URLSearchParams({ workplace_id: String(workplaceId), date })}`,
-        "DELETE",
-      ),
+    async removeMany(workplaceId: number, ids: number[]): Promise<void> {
+      const uniqueIds = [...new Set(ids)];
+      const batchSize = 1000;
+      let offset = 0;
+      try {
+        for (; offset < uniqueIds.length; offset += batchSize) {
+          await request(`/shifts/bulk/?workplace_id=${workplaceId}`, "DELETE", {
+            workplace_id: workplaceId,
+            ids_to_delete: uniqueIds.slice(offset, offset + batchSize),
+          });
+        }
+      } catch (error) {
+        if (!offset) throw error;
+        const detail =
+          error instanceof Error ? error.message : "Проверьте обновлённый список.";
+        throw new Error(`Часть смен уже удалена. ${detail}`);
+      }
+    },
     duplicate: (
       workplaceId: number,
       data: ShiftDuplicate,

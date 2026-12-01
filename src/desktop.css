@@ -344,7 +344,7 @@
     margin: 0 0 16px;
     min-width: 0;
   }
-  .calendar-background > .calendar-report-action {
+  .calendar-background > .calendar-actions {
     grid-column: 2;
     grid-row: 2;
     margin: 0 0 16px;
@@ -545,6 +545,10 @@
   .copy-sheet {
     max-width: 1024px;
     height: min(100%, 850px);
+  }
+  .bulk-removal-sheet.copy-sheet {
+    max-width: 800px;
+    height: min(100%, 780px);
   }
   .copy-footer {
     display: flex;

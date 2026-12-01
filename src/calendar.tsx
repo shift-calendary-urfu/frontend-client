@@ -24,7 +24,7 @@ import { reportPath } from "./reports";
 import { ChoicePicker, TimeField } from "./pickers";
 import {
   initialShiftCycle,
-  planMonthlyCopies,
+  planShiftCopies,
   planShiftCycle,
   ShiftCycleEditor,
   type ShiftCycle,
@@ -134,6 +134,7 @@ export function CalendarLayout() {
         <PointHeader
           points={points.data.items}
           point={point}
+          disabled={!!point && detail.loading}
           change={changePoint}
         />
         {point ? (
@@ -237,6 +238,7 @@ export function CalendarMonth({
   const [search, setSearch] = useSearchParams();
   const location = useLocation();
   const grid = useRef<HTMLDivElement>(null);
+  const removalLink = useRef<HTMLAnchorElement>(null);
   const month =
     monthOverride ?? search.get("month") ?? dateString(new Date()).slice(0, 7);
   const valid = validMonth(month);
@@ -250,6 +252,10 @@ export function CalendarMonth({
   );
   useEffect(() => {
     const returnFocus = location.state?.returnFocus;
+    if (!background && returnFocus === "bulk-delete") {
+      removalLink.current?.focus({ preventScroll: true });
+      return;
+    }
     if (
       background ||
       !calendar.data ||
@@ -270,8 +276,15 @@ export function CalendarMonth({
     <>
       {!background && <RouteMessage />}
       {!background && canManage && (
-        <div className="calendar-report-action">
+        <div className="calendar-actions">
           <Link to={reportPath(point.id, month)}>Отчёт за месяц</Link>
+          <Link
+            className="calendar-bulk-delete-link"
+            ref={removalLink}
+            to={`/calendar/bulk-delete?workplace=${point.id}&month=${month}`}
+          >
+            Массовое удаление
+          </Link>
         </div>
       )}
       <Weekdays />
@@ -293,7 +306,7 @@ export function CalendarMonth({
           <div className="calendar-month-grid" ref={grid}>
             <MonthGrid
               month={month}
-              workplace={point.id}
+              dayLink={(date) => dayPath(point.id, date)}
               content={(date) => {
                 const shifts = calendar.data![date] || [];
                 return {
@@ -317,7 +330,12 @@ export function CalendarMonth({
   );
 }
 
-type Removal = { title: string; description: string; ids: number[] } | "day";
+type Removal = {
+  title: string;
+  description: string;
+  ids: number[];
+  wholeDay?: boolean;
+};
 export function CalendarDay() {
   const { date } = useParams();
   return date && parseDate(date) ? (
@@ -334,6 +352,7 @@ function DayContent({ date }: { date: string }) {
   const action = useMutation();
   const [removal, setRemoval] = useState<Removal | null>(null),
     [message, setMessage] = useState("");
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [inspected, setInspected] = useState<Shift | null>(null);
   const inspectedRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -346,31 +365,29 @@ function DayContent({ date }: { date: string }) {
     groups.set(shift.employee_id, list);
   }
   const multiple = [...groups.values()].filter((list) => list.length > 1);
+  const selected = (shifts.data || []).filter((shift) => selectedIds.includes(shift.id));
+  const allSelected = !!selected.length && selected.length === shifts.data?.length;
+  function chooseRemoval(list: Shift[], wholeDay = false) {
+    setRemoval({
+      title: wholeDay ? "Удалить расписание целого дня?" : "Удалить выбранные смены?",
+      description: `${point.name}, ${dateLabel(date)}. Будет удалено смен: ${list.length}.`,
+      ids: list.map((shift) => shift.id),
+      wholeDay,
+    });
+  }
   function remove() {
     if (!canManage || !removal) return;
+    setMessage("");
     void action.run(
-      async () => {
-        if (removal === "day") return api.shifts.removeDay(point.id, date);
-        let completed = 0;
-        try {
-          for (const id of removal.ids) {
-            await api.shifts.remove(point.id, id);
-            completed++;
-          }
-        } catch (error) {
-          if (completed)
-            throw new Error(
-              `Удалено смен: ${completed}. Остальные удалить не удалось. ${error instanceof Error ? error.message : "Обновите список."}`,
-            );
-          throw error;
-        }
-      },
-      () =>
+      () => api.shifts.removeMany(point.id, removal.ids),
+      () => {
+        setSelectedIds([]);
         setMessage(
-          removal === "day"
+          removal.wholeDay
             ? "Все смены этого дня удалены."
             : "Выбранное расписание удалено.",
-        ),
+        );
+      },
       () => {
         setRemoval(null);
         shifts.retry();
@@ -432,21 +449,71 @@ function DayContent({ date }: { date: string }) {
                   Добавить сотрудника
                 </Link>
                 {shifts.data.length > 0 && (
-                  <div className="calendar-day-actions">
-                    <Link
-                      to={`/calendar/${date}/duplicate?workplace=${point.id}`}
-                    >
-                      Размножить смены
-                    </Link>
-                    <button
-                      type="button"
-                      className="calendar-danger"
-                      aria-label="Удалить смены дня"
-                      onClick={() => setRemoval("day")}
-                    >
-                      Удалить смены
-                    </button>
-                  </div>
+                  <>
+                    <div className="calendar-day-actions">
+                      <Link
+                        to={`/calendar/${date}/duplicate?workplace=${point.id}`}
+                      >
+                        Размножить смены
+                      </Link>
+                      <button
+                        type="button"
+                        className="calendar-danger"
+                        onClick={() => chooseRemoval(shifts.data!, true)}
+                      >
+                        Удалить смены дня
+                      </button>
+                    </div>
+                    <details className="calendar-extra calendar-delete-selection">
+                      <summary>Выбрать смены для удаления</summary>
+                      <fieldset disabled={action.busy}>
+                        <legend className="sr-only">Смены для удаления</legend>
+                        <label className="calendar-delete-choice">
+                          <input
+                            type="checkbox"
+                            checked={allSelected}
+                            onChange={(event) =>
+                              setSelectedIds(event.target.checked ? shifts.data!.map(({ id }) => id) : [])
+                            }
+                          />
+                          <strong>Выбрать все смены дня</strong>
+                        </label>
+                        <ul>
+                          {shifts.data.map((shift) => (
+                            <li key={shift.id}>
+                              <label className="calendar-delete-choice">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedIds.includes(shift.id)}
+                                  onChange={(event) =>
+                                    setSelectedIds((ids) =>
+                                      event.target.checked
+                                        ? [...ids, shift.id]
+                                        : ids.filter((id) => id !== shift.id),
+                                    )
+                                  }
+                                />
+                                <span>
+                                  {shiftName(shift)}
+                                  <span className="hint">
+                                    {timeLabel(shift.start_time)}–{timeLabel(shift.end_time)}
+                                  </span>
+                                </span>
+                              </label>
+                            </li>
+                          ))}
+                        </ul>
+                        <button
+                          type="button"
+                          className="calendar-danger"
+                          disabled={!selected.length}
+                          onClick={() => chooseRemoval(selected)}
+                        >
+                          Удалить выбранные ({selected.length})
+                        </button>
+                      </fieldset>
+                    </details>
+                  </>
                 )}
                 {multiple.length > 0 && (
                   <details className="calendar-extra">
@@ -477,14 +544,8 @@ function DayContent({ date }: { date: string }) {
       </CalendarSheet>
       {removal && (
         <DeleteDialog
-          title={
-            removal === "day" ? "Удалить расписание целого дня?" : removal.title
-          }
-          description={
-            removal === "day"
-              ? `${point.name}, ${dateLabel(date)}. Будут удалены все смены всех сотрудников этой точки за выбранный день.`
-              : removal.description
-          }
+          title={removal.title}
+          description={removal.description}
           busy={action.busy}
           cancel={() => setRemoval(null)}
           confirm={remove}
@@ -812,27 +873,63 @@ function DuplicateForm({ date, shifts }: { date: string; shifts: Shift[] }) {
   const [ids, setIds] = useState(shifts.map((shift) => shift.id)),
     [manualDates, setManualDates] = useState<string[]>([]),
     [month, setMonth] = useState(date.slice(0, 7));
-  const [cycle, setCycle] = useState<ShiftCycle>(initialShiftCycle);
+  const [cycle, setCycle] = useState(() => initialShiftCycle(date));
+  const [excludedDates, setExcludedDates] = useState<string[]>([]);
   const repeating = cycle.mode !== "manual";
-  const plan = planShiftCycle(cycle, date, month);
-  const dates = repeating ? plan.dates : manualDates;
+  const plan = planShiftCycle(cycle, date);
+  const dates = repeating
+    ? plan.dates.filter((value) => !excludedDates.includes(value))
+    : manualDates;
+  const eligible = new Set(plan.dates);
   const bounds = monthBounds(month);
-  const calendar = useResource(`copy-calendar-${point.id}-${month}`, () =>
-    api.shifts.calendar(point.id, bounds.from, bounds.to),
+  const range = plan.range && plan.dates.length
+    ? {
+        from: monthBounds(plan.range.from.slice(0, 7)).from,
+        to: monthBounds(plan.range.to.slice(0, 7)).to,
+      }
+    : bounds;
+  const inRange = bounds.from >= range.from && bounds.to <= range.to;
+  const copyCalendar = useResource(
+    `copy-calendar-${point.id}-${range.from}-${range.to}`,
+    () => api.shifts.calendar(point.id, range.from, range.to),
   );
+  const separateMonth = useResource(
+    `copy-month-${point.id}-${inRange ? "included" : month}`,
+    () =>
+      inRange
+        ? Promise.resolve(null)
+        : api.shifts.calendar(point.id, bounds.from, bounds.to),
+  );
+  const calendar = inRange ? copyCalendar : separateMonth;
   const sources = shifts.filter((shift) => ids.includes(shift.id));
-  const monthlyCopies =
-    repeating && calendar.data
-      ? planMonthlyCopies(dates, sources, calendar.data)
+  const copies =
+    repeating && copyCalendar.data
+      ? planShiftCopies(dates, sources, copyCalendar.data)
       : null;
-  const previewUnavailable = calendar.loading || !!calendar.error;
+  const previewUnavailable = !copyCalendar.data;
+  const calendarError = copyCalendar.error || calendar.error;
+  function changeCycle(next: ShiftCycle) {
+    const periodChanged =
+      cycle.period !== next.period || (cycle.mode === "manual" && next.mode !== "manual");
+    const start = next.period === "custom" ? next.from : date;
+    if ((periodChanged || cycle.from !== next.from) && parseDate(start))
+      setMonth(start.slice(0, 7));
+    setCycle(next);
+  }
   function toggleDate(value: string) {
-    if (!repeating && value !== date)
+    if (repeating && eligible.has(value)) {
+      setExcludedDates((current) =>
+        current.includes(value)
+          ? current.filter((item) => item !== value)
+          : [...current, value],
+      );
+    } else if (!repeating && value !== date) {
       setManualDates((current) =>
         current.includes(value)
           ? current.filter((item) => item !== value)
           : [...current, value].sort(),
       );
+    }
   }
   function copy(event: FormEvent) {
     event.preventDefault();
@@ -854,10 +951,10 @@ function DuplicateForm({ date, shifts }: { date: string; shifts: Shift[] }) {
 
         const latest = await api.shifts.calendar(
           point.id,
-          bounds.from,
-          bounds.to,
+          targetDates[0],
+          targetDates[targetDates.length - 1],
         );
-        const { batches, count } = planMonthlyCopies(targetDates, sources, latest);
+        const { batches, count } = planShiftCopies(targetDates, sources, latest);
         let created = 0;
         try {
           for (const batch of batches) {
@@ -866,6 +963,7 @@ function DuplicateForm({ date, shifts }: { date: string; shifts: Shift[] }) {
           }
         } catch (error) {
           refreshCalendar();
+          if (!inRange) copyCalendar.retry();
           calendar.retry();
           if (!created) throw error;
           const detail =
@@ -903,7 +1001,7 @@ function DuplicateForm({ date, shifts }: { date: string; shifts: Shift[] }) {
         <>
           <p className="copy-summary" role="status">
             Смен: {ids.length} · Дат: {dates.length} · Новых смен:{" "}
-            {repeating ? monthlyCopies?.count ?? "…" : ids.length * dates.length}
+            {repeating && dates.length ? copies?.count ?? "…" : ids.length * dates.length}
           </p>
           <Notice text={action.error} error />
           <button
@@ -912,7 +1010,7 @@ function DuplicateForm({ date, shifts }: { date: string; shifts: Shift[] }) {
             className="primary"
             aria-label="Сохранить копии смен"
             disabled={
-              action.busy || previewUnavailable || (repeating && !!plan.error)
+              action.busy || previewUnavailable || !ids.length || !dates.length
             }
           >
             {action.busy ? "Копируем…" : "Сохранить"}
@@ -941,13 +1039,28 @@ function DuplicateForm({ date, shifts }: { date: string; shifts: Shift[] }) {
               }
               busy={action.busy}
             />
+            <label className="copy-option">
+              <input
+                type="checkbox"
+                checked={ids.length === shifts.length}
+                onChange={(event) =>
+                  setIds(
+                    event.target.checked ? shifts.map((shift) => shift.id) : [],
+                  )
+                }
+              />
+              Выбрать все исходные смены
+            </label>
           </details>
           <ShiftCycleEditor
             value={cycle}
             plan={plan}
             sourceDate={date}
-            month={month}
-            onChange={setCycle}
+            dates={dates}
+            excludedCount={repeating ? plan.dates.length - dates.length : 0}
+            removeDate={toggleDate}
+            restoreDates={() => setExcludedDates([])}
+            onChange={changeCycle}
           />
           <MonthNavigation
             month={month}
@@ -956,20 +1069,28 @@ function DuplicateForm({ date, shifts }: { date: string; shifts: Shift[] }) {
             busy={action.busy}
           />
           <Weekdays />
-          <LoadState {...calendar} />
+          <LoadState
+            loading={!calendarError && (copyCalendar.loading || calendar.loading)}
+            error={calendarError}
+            retry={() => {
+              if (copyCalendar.error) copyCalendar.retry();
+              if (!inRange && calendar.error) calendar.retry();
+            }}
+          />
           {calendar.data && (
             <MonthGrid
               month={month}
-              workplace={point.id}
               selected={dates}
               toggle={toggleDate}
               excluded={date}
-              busy={action.busy || repeating}
+              disabledDate={(value) => repeating && !eligible.has(value)}
+              label="Календарь копирования"
+              busy={action.busy}
               content={(value) => {
                 const existing = calendar.data![value] || [];
                 const planned = dates.includes(value) ? sources : [];
                 const preview = repeating
-                  ? (monthlyCopies?.copies.get(value) ?? [])
+                  ? (copies?.copies.get(value) ?? [])
                   : planned;
                 const matching = planned.length - preview.length;
                 return {
@@ -985,41 +1106,6 @@ function DuplicateForm({ date, shifts }: { date: string; shifts: Shift[] }) {
               }}
             />
           )}
-          <details className="calendar-extra copy-options">
-            <summary>Параметры копирования · Дат: {dates.length}</summary>
-            <label className="copy-option">
-              <input
-                type="checkbox"
-                checked={ids.length === shifts.length}
-                onChange={(event) =>
-                  setIds(
-                    event.target.checked ? shifts.map((shift) => shift.id) : [],
-                  )
-                }
-              />
-              Выбрать все
-            </label>
-            {!repeating && (
-              <p className="hint">
-                Проверьте время смен на выбранных датах перед копированием.
-              </p>
-            )}
-            {!repeating && dates.length > 0 && (
-              <ul className="copy-date-list" aria-label="Выбранные даты">
-                {dates.map((value) => (
-                  <li key={value}>
-                    <button
-                      type="button"
-                      onClick={() => toggleDate(value)}
-                      aria-label={`Убрать дату ${dateLabel(value)}`}
-                    >
-                      {dateLabel(value)} ×
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </details>
         </fieldset>
       </form>
     </CalendarSheet>

@@ -329,13 +329,12 @@ test("удаление всех смен сотрудника за день не
     }),
   );
   await screen.findByText("Выбранное расписание удалено.");
-  expect(writes().map(([url]) => url)).toEqual([
-    "/backend/shifts/301?workplace_id=11",
-    "/backend/shifts/303?workplace_id=11",
+  expect(writes().map(([url, init]) => [url, JSON.parse(init.body)])).toEqual([
+    ["/backend/shifts/bulk/?workplace_id=11", { workplace_id: 11, ids_to_delete: [301, 303] }],
   ]);
   expect(fixture.state.shifts.map((s) => s.id)).toEqual([302]);
 });
-test("частичное удаление сотрудника сообщает результат и обновляет список", async () => {
+test("ошибка массового удаления обновляет список без повторной записи", async () => {
   fixture.state.shifts.push({
     ...shift,
     id: 303,
@@ -344,8 +343,8 @@ test("частичное удаление сотрудника сообщает 
   });
   const original = fetchMock.getMockImplementation()!;
   fetchMock.mockImplementation((url, init) =>
-    url.includes("/shifts/303?") && init.method === "DELETE"
-      ? Promise.resolve(reply({ detail: "failure" }, 500))
+    url.includes("/shifts/bulk/") && init.method === "DELETE"
+      ? Promise.resolve(reply({ detail: "backend_unavailable" }, 503))
       : original(url, init),
   );
   const user = start(sourceDay);
@@ -363,17 +362,16 @@ test("частичное удаление сотрудника сообщает 
       exact: true,
     }),
   );
-  await screen.findByText(/Удалено смен: 1\. Остальные удалить не удалось/);
+  await screen.findByText(/Не удалось связаться с сервером/);
   await screen.findByRole("link", {
     name: "Редактировать смену Петров Пётр 18:00–20:00",
   });
-  expect(
-    screen.queryByRole("link", {
-      name: "Редактировать смену Петров Пётр 09:00–15:30",
-    }),
-  ).toBeNull();
+  await screen.findByRole("link", {
+    name: "Редактировать смену Петров Пётр 09:00–15:30",
+  });
+  expect(writes()).toHaveLength(1);
 });
-test("удаление дня использует один DELETE с датой и оставляет другие дни и ПВЗ", async () => {
+test("удаление дня передаёт ID смен и оставляет другие дни и ПВЗ", async () => {
   fixture.state.shifts.push(
     { ...shift, id: 303, date: "2026-10-24" },
     { ...shift, id: 304, workplace_id: 12 },
@@ -383,7 +381,7 @@ test("удаление дня использует один DELETE с датой
     await screen.findByRole("button", { name: "Удалить смены дня" }),
   );
   expect(screen.getByRole("alertdialog").textContent).toContain(
-    "все смены всех сотрудников этой точки",
+    "Будет удалено смен: 2.",
   );
   await user.click(
     within(screen.getByRole("alertdialog")).getByRole("button", {
@@ -393,10 +391,18 @@ test("удаление дня использует один DELETE с датой
   );
   await screen.findByText("Все смены этого дня удалены.");
   await screen.findByText("На этот день смен нет");
-  expect(writes().map(([url]) => url)).toEqual([
-    "/backend/shifts/?workplace_id=11&date=2026-10-23",
+  expect(writes().map(([url, init]) => [url, JSON.parse(init.body)])).toEqual([
+    ["/backend/shifts/bulk/?workplace_id=11", { workplace_id: 11, ids_to_delete: [301, 302] }],
   ]);
   expect(fixture.state.shifts.map((s) => s.id)).toEqual([303, 304]);
+});
+test("массовое удаление соблюдает лимит API в 1000 уникальных ID на запрос", async () => {
+  const ids = Array.from({ length: 1001 }, (_, index) => index + 1);
+  await api.shifts.removeMany(11, [...ids, ids[0]]);
+  expect(writes().map(([url, init]) => [url, JSON.parse(init.body)])).toEqual([
+    ["/backend/shifts/bulk/?workplace_id=11", { workplace_id: 11, ids_to_delete: ids.slice(0, 1000) }],
+    ["/backend/shifts/bulk/?workplace_id=11", { workplace_id: 11, ids_to_delete: [1001] }],
+  ]);
 });
 test(
   "копирование выбранной смены на уникальные даты разных месяцев",
@@ -520,21 +526,13 @@ test("день на фоне обновляется после сохранен�
 });
 test("копирование без смен или целевых дат не отправляет запрос", async () => {
   const user = start("/calendar/2026-10-23/duplicate?workplace=11");
-  await screen.findByRole("group", { name: "Даты копирования" });
-  await user.click(
-    await screen.findByRole("button", { name: "Сохранить копии смен" }),
-  );
-  expect(screen.getByRole("alert").textContent).toContain(
-    "хотя бы одну смену и одну дату",
-  );
+  await screen.findByRole("group", { name: "Календарь копирования" });
+  const save = await screen.findByRole<HTMLButtonElement>("button", { name: "Сохранить копии смен" });
+  expect(save.disabled).toBe(true);
   await user.click(screen.getByRole("button", { name: /^24 октября 2026/ }));
-  await user.click(
-    screen.getByText(/Параметры копирования/, { selector: "summary" }),
-  );
-  await user.click(screen.getByRole("checkbox", { name: "Выбрать все" }));
-  await user.click(
-    screen.getByRole("button", { name: "Сохранить копии смен" }),
-  );
+  expect(save.disabled).toBe(false);
+  await user.click(screen.getByRole("checkbox", { name: "Выбрать все исходные смены" }));
+  expect(save.disabled).toBe(true);
   expect(writes()).toHaveLength(0);
 });
 test.each(["employee", "owner"] as const)(

@@ -14,7 +14,6 @@ import { lockBodyScroll } from "./scroll-lock";
 import {
   dateLabel,
   dateString,
-  dayPath,
   monthCells,
   monthLabel,
   moveMonth,
@@ -173,27 +172,32 @@ export function shiftsLabel(shifts: Shift[]) {
 }
 export function MonthGrid({
   month,
-  workplace,
+  dayLink,
   content,
   selected,
   toggle,
   excluded,
+  disabledDate,
+  label = "Дни месяца",
   busy = false,
 }: {
   month: string;
-  workplace: number;
   content?: (date: string) => { visual: ReactNode; label: string };
   selected?: string[];
-  toggle?: (date: string) => void;
   excluded?: string;
+  disabledDate?: (date: string) => boolean;
+  label?: string;
   busy?: boolean;
-}) {
+} & (
+  | { dayLink: (date: string) => string; toggle?: never }
+  | { dayLink?: never; toggle: (date: string) => void }
+)) {
   const today = dateString(new Date());
   return (
     <div
       className="calendar-grid"
       role="group"
-      aria-label={toggle ? "Даты копирования" : "Дни месяца"}
+      aria-label={label}
     >
       {monthCells(month).map((date, index) => {
         if (!date)
@@ -220,7 +224,8 @@ export function MonthGrid({
             className={className}
             aria-label={label}
             aria-pressed={selected?.includes(date) || false}
-            disabled={busy || date === excluded}
+            aria-current={date === today ? "date" : undefined}
+            disabled={busy || date === excluded || !!disabledDate?.(date)}
             onClick={() => toggle(date)}
           >
             {inner}
@@ -228,7 +233,7 @@ export function MonthGrid({
         ) : (
           <Link
             key={date}
-            to={dayPath(workplace, date)}
+            to={dayLink(date)}
             className={className}
             aria-label={label}
             aria-current={date === today ? "date" : undefined}
@@ -379,6 +384,8 @@ export function CalendarSheet({
   subtitle,
   children,
   closeTo,
+  closeLabel,
+  className,
   returnFocus,
   busy = false,
   fullScreen = false,
@@ -389,6 +396,8 @@ export function CalendarSheet({
   subtitle?: string;
   children: ReactNode;
   closeTo: string;
+  closeLabel?: string;
+  className?: string;
   returnFocus?: string;
   busy?: boolean;
   fullScreen?: boolean;
@@ -424,7 +433,9 @@ export function CalendarSheet({
       }}
     >
       <section
-        className={`calendar-sheet${fullScreen ? " copy-sheet" : ""}`}
+        className={["calendar-sheet", fullScreen && "copy-sheet", className]
+          .filter(Boolean)
+          .join(" ")}
         ref={ref}
         role="dialog"
         aria-modal="true"
@@ -490,7 +501,7 @@ export function CalendarSheet({
             disabled={busy || suspended}
             onClick={close}
           >
-            {fullScreen ? "Отменить" : "Закрыть"}
+            {closeLabel ?? (fullScreen ? "Отменить" : "Закрыть")}
           </button>
         </header>
         <div className={fullScreen ? "copy-scroll" : "calendar-sheet-content"}>

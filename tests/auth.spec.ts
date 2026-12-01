@@ -28,6 +28,8 @@ async function mock(page: Page) {
     if (path.endsWith("/auth/refresh-token"))
       return route.fulfill({ status: 201, json: tokens });
     if (path.endsWith("/workplaces/")) return route.fulfill({ json: [] });
+    if (path.endsWith("/shifts/my/"))
+      return route.fulfill({ json: { shifts: [] } });
     if (path.endsWith("/users/me")) {
       expect(route.request().headers().authorization).toBe("Bearer access");
       return route.fulfill({
@@ -53,9 +55,9 @@ async function loginAndOpenSettings(page: Page) {
   await page.getByLabel("Email", { exact: true }).fill(profile.email);
   await page.getByLabel("Пароль", { exact: true }).fill("Password123");
   await page.getByRole("button", { name: "Войти", exact: true }).click();
-  await expect(page).toHaveURL("/workplaces");
+  await expect(page).toHaveURL("/");
   await expect(
-    page.getByRole("heading", { name: "Рабочие точки", exact: true }),
+    page.getByRole("heading", { name: "Личный календарь", exact: true }),
   ).toBeVisible();
   await page
     .getByRole("navigation")
@@ -219,7 +221,7 @@ test("обновление access token и истечение refresh token", as
       : route.fulfill({ json: profile }),
   );
   await loginAndOpenSettings(page);
-  expect(count).toBe(3);
+  expect(count).toBe(2);
   await page.route("**/backend/auth/refresh-token", (route) =>
     route.fulfill({ status: 401, json: { detail: "expired" } }),
   );
