@@ -2038,6 +2038,82 @@
         }
       }
     },
+    "/workplaces/{workplace_id}/attendance/settings/overrides": {
+      "get": {
+        "tags": [
+          "Attendance"
+        ],
+        "summary": "Get Attendance Settings Overrides",
+        "description": "Получить индивидуальные настройки посещаемости за период.",
+        "operationId": "get_attendance_settings_overrides_workplaces__workplace_id__attendance_settings_overrides_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workplace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Workplace Id"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Начальная дата периода (включительно)",
+              "title": "Date From"
+            },
+            "description": "Начальная дата периода (включительно)"
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Конечная дата периода (включительно)",
+              "title": "Date To"
+            },
+            "description": "Конечная дата периода (включительно)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AttendanceSettingsOverrideResponse"
+                  },
+                  "title": "Response Get Attendance Settings Overrides Workplaces  Workplace Id  Attendance Settings Overrides Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workplaces/{workplace_id}/attendance/settings/history": {
       "get": {
         "tags": [
@@ -2352,6 +2428,25 @@
         ],
         "parameters": [
           {
+            "name": "workplace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Фильтр по рабочей точке",
+              "title": "Workplace Id"
+            },
+            "description": "Фильтр по рабочей точке"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -2607,6 +2702,25 @@
           }
         ],
         "parameters": [
+          {
+            "name": "workplace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Фильтр по рабочей точке",
+              "title": "Workplace Id"
+            },
+            "description": "Фильтр по рабочей точке"
+          },
           {
             "name": "limit",
             "in": "query",
@@ -3179,6 +3293,10 @@
             "$ref": "#/components/schemas/WorkplaceShortResponse",
             "description": "Рабочая точка"
           },
+          "employee": {
+            "$ref": "#/components/schemas/UserShortResponse",
+            "description": "Сотрудник, чью смену затронуло событие"
+          },
           "attendance_type": {
             "$ref": "#/components/schemas/AttendanceType",
             "description": "Тип отметки: Check-in или Check-out"
@@ -3256,6 +3374,7 @@
           "shift_id",
           "date",
           "workplace",
+          "employee",
           "attendance_type",
           "action",
           "old_value",
@@ -3528,8 +3647,15 @@
             "description": "Пользователь, выполнивший действие"
           },
           "date": {
-            "type": "string",
-            "format": "date",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Date",
             "description": "Дата, для которой изменялись настройки"
           },
@@ -4456,7 +4582,7 @@
               }
             ],
             "title": "Actual End At",
-            "description": "Актуальное время начала смены"
+            "description": "Актуальное время окончания смены"
           },
           "check_in_method": {
             "anyOf": [
@@ -4468,7 +4594,7 @@
               }
             ],
             "title": "Check In Method",
-            "description": "Описание смены"
+            "description": "Метод отметки прихода на смену"
           },
           "check_out_method": {
             "anyOf": [
@@ -4480,7 +4606,17 @@
               }
             ],
             "title": "Check Out Method",
-            "description": "Описание смены"
+            "description": "Метод отметки ухода со смены"
+          },
+          "qr_enabled": {
+            "type": "boolean",
+            "title": "Qr Enabled",
+            "description": "Разрешена отметка по QR-коду"
+          },
+          "manual_enabled": {
+            "type": "boolean",
+            "title": "Manual Enabled",
+            "description": "Разрешена ручная отметка"
           },
           "workplace": {
             "$ref": "#/components/schemas/MyCalendarWorkplaceResponse"
@@ -4498,6 +4634,8 @@
           "actual_end_at",
           "check_in_method",
           "check_out_method",
+          "qr_enabled",
+          "manual_enabled",
           "workplace"
         ],
         "title": "MyCalendarShiftResponse"
