@@ -17,6 +17,10 @@ import {
   type ProfileInput,
 } from "./api";
 import "./style.css";
+import "./attendance/style.css";
+import { AttendanceSettings } from "./attendance/settings";
+import { Attendance } from "./attendance/section";
+import { ScanQR } from "./attendance/qr";
 import { AppNavigation, Field, LegalLinks, Notice } from "./ui";
 import { Workplaces, WorkplaceDetail, WorkplaceEditor } from "./management";
 import { Employees, EmployeeEditor } from "./employees";
@@ -86,11 +90,14 @@ function ProfileFields({
 function Login() {
   const navigate = useNavigate();
   const location = useLocation();
+  const scan = location.state?.scan;
+  const destination = typeof scan === "string" && scan.startsWith("#")
+    ? "/attendance/scan" + scan : "/";
   const [email, setEmail] = useState(location.state?.email || "");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (hasSession()) return <Navigate to="/" replace />;
+  if (hasSession()) return <Navigate to={destination} replace />;
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -98,7 +105,7 @@ function Login() {
     setError("");
     try {
       await api.login(email.trim(), password);
-      navigate("/", { replace: true });
+      navigate(destination, { replace: true });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -136,7 +143,7 @@ function Login() {
           <Notice text={location.state?.message || ""} />
           <Notice text={error} error />
           <div className="auth-actions">
-            <Link to="/register">Создать аккаунт</Link>
+            <Link to="/register" state={{scan}}>Создать аккаунт</Link>
             <button className="primary" type="submit">
               {busy ? "Входим…" : "Войти"}
             </button>
@@ -148,6 +155,7 @@ function Login() {
   );
 }
 function Register() {
+  const scan = useLocation().state?.scan;
   const navigate = useNavigate();
   const [data, setData] = useState(empty);
   const [password, setPassword] = useState("");
@@ -167,6 +175,7 @@ function Register() {
       navigate("/login", {
         replace: true,
         state: {
+          scan,
           email: data.email.trim(),
           message: "Аккаунт создан. Войдите с вашим паролем.",
         },
@@ -179,7 +188,7 @@ function Register() {
   }
   return (
     <main className="page auth register">
-      <Link className="back" to="/login">
+      <Link className="back" to="/login" state={{scan}}>
         Назад
       </Link>
       <h1>Регистрация</h1>
@@ -444,7 +453,8 @@ function ChangePassword() {
   );
 }
 function ProtectedLayout() {
-  const pathname = useLocation().pathname.replace(/\/+$/, "");
+  const location = useLocation();
+  const pathname = location.pathname.replace(/\/+$/, "");
   const editor =
     [
       "/workplaces/new",
@@ -474,7 +484,7 @@ function ProtectedLayout() {
       {!editorRoute && <AppNavigation inactive={calendarDialog} />}
     </div>
   ) : (
-    <Navigate to="/login" replace />
+    <Navigate to="/login" replace state={pathname === "/attendance/scan" ? {scan: location.hash} : undefined} />
   );
 }
 export function App() {
@@ -484,6 +494,9 @@ export function App() {
       <Route path="/register" element={<Register />} />
       <Route element={<ProtectedLayout />}>
         <Route index element={<Home />} />
+        <Route path="/attendance/scan" element={<ScanQR />} />
+        <Route path="/attendance/:section?" element={<Attendance />} />
+        <Route path="/workplaces/:id/attendance" element={<AttendanceSettings />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/settings/password" element={<ChangePassword />} />
         <Route path="/workplaces" element={<Workplaces />} />

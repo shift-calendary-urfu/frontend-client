@@ -17,6 +17,8 @@ import {
 import { EmployeeRows, AddEmployeeLink, canManageEmployees } from "./employees";
 import { workplaceTypeName, workplaceTypes } from "./workplace-types";
 
+import { MethodSwitches, defaults } from "./attendance/methods";
+
 const typeOptions = workplaceTypes.map((type) => ({
   ...type,
   icon: <MarketBadge type={type.value} />,
@@ -214,6 +216,11 @@ function WorkplaceDetailContent({ id }: { id: number }) {
               Редактировать точку
             </Link>
           )}
+          {canManage && (
+            <Link className="detail-link" to={`/workplaces/${id}/attendance`}>
+              Настройка отметок
+            </Link>
+          )}
           <section className="employee-section">
             <div className="section-heading">
               <h2>Сотрудники</h2>
@@ -237,6 +244,7 @@ function WorkplaceDetailContent({ id }: { id: number }) {
   );
 }
 const initial: WorkplaceInput = {
+  ...defaults,
   name: "",
   address: "",
   phone: "",
@@ -297,6 +305,8 @@ function WorkplaceForm({
   const [data, setData] = useState<WorkplaceInput>(
     point
       ? {
+          qr_enabled: point.qr_enabled ?? defaults.qr_enabled,
+          manual_enabled: point.manual_enabled ?? defaults.manual_enabled,
           name: point.name,
           address: point.address,
           phone: point.phone,
@@ -329,7 +339,7 @@ function WorkplaceForm({
     setData((current) => ({ ...current, [name]: value }));
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || (!data.qr_enabled && !data.manual_enabled)) return;
     setError("");
     if (!data.name.trim()) {
       setError("Укажите название точки.");
@@ -445,6 +455,7 @@ function WorkplaceForm({
               />
             </div>
           </section>
+          <MethodSwitches value={data} change={methods => setData({...data,...methods})} />
           <details
             className="extra-details"
             open={extraOpen}
@@ -492,7 +503,7 @@ function WorkplaceForm({
           )}
           <div className="editor-actions">
             <Notice text={error} error />
-            <button className="primary" type="submit">
+            <button className="primary" type="submit" disabled={!data.qr_enabled && !data.manual_enabled}>
               {busy ? "Подождите…" : "Сохранить"}
             </button>
             {point && (

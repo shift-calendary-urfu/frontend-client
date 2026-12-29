@@ -29,6 +29,8 @@ const first: Workplace = {
   phone: null,
   description: null,
   workplace_type: "ozon",
+  qr_enabled: true,
+  manual_enabled: false,
   work_start_time: "09:00",
   work_end_time: "21:00",
 };
@@ -201,6 +203,8 @@ test("новый тип точки выбирается поиском и сох
     phone: null,
     description: null,
     workplace_type: "tobacco_shop",
+    qr_enabled: true,
+    manual_enabled: false,
     work_start_time: "09:00",
     work_end_time: "21:00",
   });

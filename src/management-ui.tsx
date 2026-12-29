@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ApiError, hasSession, type Workplace } from "./api";
 import { Notice } from "./ui";
 import { logos } from "./assets";
@@ -15,11 +15,15 @@ export function positiveId(value: string | undefined | null) {
 }
 export function useSessionError() {
   const navigate = useNavigate();
+  const location = useLocation();
   return (error: unknown): string => {
     if (!hasSession())
       navigate("/login", {
         replace: true,
-        state: { message: "Сессия истекла. Войдите снова." },
+        state: {
+          message: "Сессия истекла. Войдите снова.",
+          scan: location.pathname === "/attendance/scan" ? location.hash : undefined,
+        },
       });
     return error instanceof Error
       ? error.message

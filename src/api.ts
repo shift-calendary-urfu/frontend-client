@@ -1,3 +1,4 @@
+import { attendanceError, isQrFailure } from "./attendance/errors";
 export type Profile = {
   id: number;
   first_name: string;
@@ -11,7 +12,8 @@ export type ProfileInput = Pick<
   Profile,
   "first_name" | "second_name" | "third_name" | "email" | "phone"
 >;
-export type WorkplaceInput = {
+export type Methods = { qr_enabled: boolean; manual_enabled: boolean };
+export type WorkplaceInput = Methods & {
   name: string;
   address: string | null;
   phone: string | null;
@@ -47,7 +49,13 @@ export type EmployeeUpdate = {
   position?: string | null;
 };
 export type WorkplaceDetailData = Workplace & { employees: Employee[] };
-export type Shift = {
+export type ActualTimes = {
+  actual_start_at: string | null;
+  actual_end_at: string | null;
+  check_in_method: string | null;
+  check_out_method: string | null;
+};
+export type Shift = ActualTimes & {
   id: number;
   workplace_id: number;
   employee_id: number;
@@ -68,7 +76,7 @@ export type ShiftCalendar = Record<string, Shift[]>;
 export type PersonalShift = Pick<
   Shift,
   "id" | "date" | "start_time" | "end_time" | "notes"
-> & {
+> & ActualTimes & Methods & {
   status: string;
   workplace: Pick<Workplace, "id" | "name" | "address" | "workplace_type">;
 };
@@ -187,7 +195,7 @@ const connectionError =
   "Не удалось связаться с сервером. Проверьте подключение и попробуйте снова.";
 const gatewayStatuses = [502, 503, 504];
 
-async function parse(response: Response) {
+async function parse(response: Response, path = "", method = "GET") {
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     let message =
@@ -225,6 +233,7 @@ async function parse(response: Response) {
       message = "Текущий пароль указан неверно.";
     if (response.status === 401) message = "Сессия истекла. Войдите снова.";
     if (gatewayStatuses.includes(response.status)) message = connectionError;
+    message = attendanceError(data?.detail, response.status, path, method) ?? message;
     throw new ApiError(message, response.status, data?.detail);
   }
   return data;
@@ -288,7 +297,7 @@ async function refresh() {
   }
   return refreshing;
 }
-async function request(
+export async function request(
   path: string,
   method = "GET",
   body?: unknown,
@@ -308,10 +317,20 @@ async function request(
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
   let response = await run();
+  // A 401 for a scanned token does not invalidate the user's session.
+  const qrRequest = path === "/attendance/shifts/qr/resolve" ||
+    (path.startsWith("/attendance/shifts/") && (body as {method?: string} | undefined)?.method === "qr");
+  async function qrRejected() {
+    if (response.status !== 401) return false;
+    const data = await response.clone().json().catch(() => null);
+    return isQrFailure(data?.detail);
+  }
+  if (qrRequest && await qrRejected()) return parse(response, path, method);
   if (auth && response.status === 401 && tokens) {
     await refresh();
     if (generation !== current) throw new ApiError("Войдите снова.", 401);
     response = await run();
+    if (qrRequest && await qrRejected()) return parse(response, path, method);
   }
   if (auth && response.status === 401) logout();
   if (format === "excel" && response.ok) {
@@ -322,7 +341,7 @@ async function request(
       throw new ApiError("Сервер вернул пустой файл отчёта. Попробуйте скачать его снова.");
     return file;
   }
-  return parse(response);
+  return parse(response, path, method);
 }
 
 function connectChat() {
@@ -394,7 +413,7 @@ export const api = {
       request(`/workplaces/${id}`),
     create: (data: WorkplaceInput): Promise<Workplace> =>
       request("/workplaces/", "POST", data),
-    update: (id: number, data: WorkplaceInput): Promise<Workplace> =>
+    update: (id: number, data: WorkplaceInput | Methods): Promise<Workplace> =>
       request(`/workplaces/${id}`, "PUT", data),
     remove: (id: number): Promise<{ detail: string }> =>
       request(`/workplaces/${id}`, "DELETE"),

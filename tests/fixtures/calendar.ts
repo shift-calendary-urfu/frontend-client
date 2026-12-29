@@ -17,6 +17,8 @@ export const point: Workplace = {
   phone: null,
   description: null,
   workplace_type: "ozon",
+  qr_enabled: true,
+  manual_enabled: false,
   work_start_time: "09:00:00",
   work_end_time: "21:00:00",
 };
@@ -35,6 +37,10 @@ export const employee: Employee = {
   },
 };
 export const shift: Shift = {
+  actual_start_at: null,
+  actual_end_at: null,
+  check_in_method: null,
+  check_out_method: null,
   id: 301,
   workplace_id: 11,
   employee_id: 101,
@@ -101,6 +107,17 @@ export function calendarFixture() {
       return response(tokens);
     if (path === "/users/me") return response(state.me);
     if (path === "/workplaces/") return response(state.points);
+    const policy = /^\/workplaces\/(\d+)\/attendance\/settings$/.exec(path);
+    if (policy && method === "GET") {
+      const item = state.points.find((p) => p.id === Number(policy[1]));
+      if (!item) return response({detail: "Workplace not found"}, 404);
+      const admin = state.employees.some((e) => e.workplace_id === item.id &&
+        e.user_id === state.me.id && e.is_active && e.role === "admin");
+      if (item.owner_id !== state.me.id && !admin) return response({detail:"Forbidden"}, 403);
+      const date = url.searchParams.get("date");
+      if (!date) return response({detail: "Date required"}, 422);
+      return response({workplace_id: item.id, date, manual_enabled: item.manual_enabled, qr_enabled: item.qr_enabled});
+    }
     const detail = /^\/workplaces\/(\d+)(\/employees)?$/.exec(path);
     if (detail) {
       const item = state.points.find((item) => item.id === Number(detail[1]));
@@ -142,12 +159,14 @@ export function calendarFixture() {
               employee.is_active,
           ),
         )
-        .map(({ id, date, start_time, end_time, notes, workplace_id }) => {
-          const { name, address, workplace_type } = state.points.find(
+        .map(({ id, date, start_time, end_time, notes, workplace_id, actual_start_at, actual_end_at, check_in_method, check_out_method }) => {
+          const { name, address, workplace_type, manual_enabled, qr_enabled } = state.points.find(
             (workplace) => workplace.id === workplace_id,
           )!;
           return {
-            id, date, start_time, end_time, notes, status: "planned",
+            id, date, start_time, end_time, notes, status: actual_end_at ? "completed" : "planned",
+            actual_start_at, actual_end_at, check_in_method, check_out_method,
+            qr_enabled, manual_enabled,
             workplace: { id: workplace_id, name, address, workplace_type },
           };
         });

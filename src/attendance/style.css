@@ -1,0 +1,474 @@
+.personal-page .page-heading {
+  max-width: 1040px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.att-btn,
+.att-tabs a,
+.att-segment button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 14px;
+  border: 1px solid #d5e0ec;
+  color: #155eab;
+  background: white;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+.att-btn:hover:not(:disabled),
+.att-tabs a:hover {
+  background: #eff6ff;
+}
+.att-btn.danger {
+  color: #b12b27;
+}
+.att-btn:disabled {
+  opacity: 0.5;
+}
+.att-entry {
+  background: #e8f2ff;
+  border-color: #cfe3fc;
+}
+.personal-shift-detail {
+  flex: 1;
+}
+.personal-shift-status[data-status="active"],
+.att-pill[data-kind="pending"] {
+  background: #fff0d3;
+  color: #875509;
+}
+.att-channels {
+  font-size: 14px;
+  color: #405873;
+  line-height: 1.55;
+}
+.att-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 14px;
+  color: #516378;
+  margin: 5px 0;
+}
+.att-facts strong {
+  font-variant-numeric: tabular-nums;
+  color: #182e46;
+}
+.att-body {
+  max-width: 1040px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.att-page h1 {
+  margin: 8px 0 20px;
+  font-size: clamp(25px, 6.6vw, 34px);
+}
+.att-body h2 {
+  font-size: 21px;
+  line-height: 1.3;
+  margin: 0 0 10px;
+}
+.att-body h3 {
+  font-size: 17px;
+  margin: 0;
+  line-height: 1.35;
+}
+.att-body p {
+  margin: 7px 0;
+}
+.att-body .hint,
+.att-log small,
+.att-modal .hint {
+  color: #596a7e;
+  font-size: 14px;
+}
+.att-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 20px;
+}
+.att-tabs a {
+  font-size: 14px;
+  padding: 10px 6px;
+}
+.att-tabs a[aria-current] {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+.att-controls,
+.att-week,
+.att-list-title,
+.att-line,
+.att-actions,
+.att-pages {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.att-controls,
+.att-week {
+  margin: 0 0 18px;
+  align-items: end;
+  gap: 12px 18px;
+}
+.att-controls .field {
+  flex: 1 1 270px;
+  max-width: 475px;
+}
+.att-week .field {
+  flex: 0 1 180px;
+}
+.att-controls .field,
+.att-week .field {
+  font-size: 14px;
+  font-weight: 600;
+  gap: 7px;
+}
+.att-controls select,
+.att-week input {
+  background: #f0f4f9;
+  border: 1px solid #d8e2ed;
+  font-weight: 400;
+}
+.att-week .att-btn[aria-label] {
+  font-size: 23px;
+  width: 44px;
+  padding: 0;
+}
+.att-segment {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #e6edf6;
+}
+.att-segment button {
+  border: none;
+  background: none;
+  min-height: 40px;
+  color: #495c72;
+}
+.att-segment [aria-pressed="true"] {
+  background: #fff;
+  color: #165a9e;
+  box-shadow: 0 1px 5px #1a40621c;
+}
+.att-actions {
+  margin-top: 12px;
+}
+.att-actions .primary,
+.att-actions .att-btn {
+  width: auto;
+  min-height: 44px;
+  padding: 9px 15px;
+  font-size: 15px;
+}
+.att-actions .primary {
+  font-weight: 600;
+}
+.att-list-title,
+.att-line {
+  justify-content: space-between;
+}
+.att-list-title {
+  margin: 18px 0 12px;
+}
+.att-list-title h2 {
+  margin: 0;
+}
+.att-list-title > span,
+.att-pages {
+  font-size: 14px;
+  color: #53677f;
+}
+.att-list {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+}
+.att-card {
+  background: white;
+  border: 1px solid #dce5ef;
+  border-radius: 14px;
+  padding: 17px;
+  min-width: 0;
+  box-shadow: 0 2px 6px #203c6006;
+}
+.att-card dl {
+  margin: 12px 0 0;
+  border-top: 1px solid #e6ecf2;
+  padding-top: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 39%) 1fr;
+  gap: 9px 12px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.att-card dt {
+  color: #5d7087;
+}
+.att-card dd {
+  margin: 0;
+  min-width: 0;
+  white-space: pre-wrap;
+}
+.att-card .att-facts {
+  padding: 10px 0;
+  margin-top: 12px;
+  border-top: 1px solid #e6ecf2;
+}
+.att-pill {
+  font-size: 13px;
+  border-radius: 20px;
+  padding: 5px 9px;
+  background: #edf2f7;
+  color: #49627c;
+  font-weight: 600;
+}
+.att-pill[data-kind="approved"],
+.att-pill[data-kind="registered"] {
+  background: #ddf6ea;
+  color: #11633d;
+}
+.att-pill[data-kind="rejected"] {
+  background: #fce7e5;
+  color: #9e3732;
+}
+.att-pill[data-kind="corrected"] {
+  background: #e9f2ff;
+  color: #185897;
+}
+.att-pages {
+  justify-content: space-between;
+  margin: 18px 0;
+}
+.att-modal {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  max-width: 520px;
+}
+.att-modal form,
+.att-modal p {
+  margin: 10px 0;
+}
+.att-modal .fields {
+  gap: 12px;
+}
+.att-modal .field {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.att-choose {
+  background: #f1f5fb;
+  border-radius: 16px;
+  margin: 14px 0;
+  padding: 14px;
+}
+.att-methods {
+  margin: 16px 0;
+  padding: 0;
+}
+.att-methods legend {
+  font-size: 17px;
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 5px;
+}
+.att-methods label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 50px;
+  font-size: 15px;
+  gap: 14px;
+  cursor: pointer;
+  border-bottom: 1px solid #e5ebf1;
+}
+.att-methods input {
+  appearance: none;
+  width: 46px;
+  height: 28px;
+  flex: none;
+  border-radius: 20px;
+  background: #8994a2;
+  cursor: pointer;
+  padding: 3px;
+  margin: 0;
+}
+.att-methods input:checked {
+  background: var(--blue);
+}
+.att-methods input::before {
+  content: "";
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #0002;
+}
+.att-methods input:checked::before {
+  transform: translateX(18px);
+}
+.att-methods input:disabled {
+  opacity: 0.55;
+}
+.att-settings-grid {
+  display: grid;
+  align-items: start;
+  gap: 16px;
+}
+.att-log {
+  margin-top: 12px;
+}
+.att-log summary {
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--blue);
+  line-height: 1.5;
+}
+.att-log article,
+.att-qr-item {
+  border-top: 1px solid #e5ebf1;
+  margin-top: 14px;
+  padding-top: 14px;
+  font-size: 15px;
+}
+.att-dates h2::first-letter {
+  text-transform: uppercase;
+}
+.att-dates button {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 40%) 14px;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-top: 1px solid #e5ebf1;
+  padding: 13px 0;
+  color: inherit;
+  font-size: 15px;
+}
+.att-dates button:hover {
+  background: #f6f9fd;
+}
+.att-dates small {
+  display: block;
+  margin-top: 4px;
+  color: #596b81;
+}
+.att-dates small[data-custom="true"] {
+  color: var(--blue);
+  font-weight: 600;
+}
+.att-dates button span + span {
+  text-align: right;
+  font-size: 14px;
+}
+.att-dates b {
+  text-align: end;
+  color: var(--blue);
+  font-size: 20px;
+}
+.att-qr,
+.att-scan {
+  max-width: 540px;
+}
+.att-qr {
+  text-align: center;
+  margin: 15px auto;
+}
+.att-qr svg {
+  width: 100%;
+  height: auto;
+  max-width: 340px;
+  display: block;
+  margin: 0 auto;
+}
+.att-ttl {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: #2f5976;
+}
+.att-ttl progress {
+  width: 32%;
+  height: 10px;
+  accent-color: var(--blue);
+}
+@media (min-width: 960px) {
+  .att-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .att-settings-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 22px;
+  }
+  .att-page .att-modal {
+    max-width: 520px;
+  }
+  .att-page .att-card {
+    padding: 20px;
+  }
+}
+@media (min-width: 1100px) {
+  .att-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 550px) {
+  .att-week {
+    gap: 8px;
+  }
+  .att-week .field {
+    flex: 1 1 142px;
+  }
+  .att-week .att-actions {
+    margin: 0;
+    gap: 5px;
+  }
+  .att-week .att-btn {
+    padding: 8px;
+  }
+  .att-segment,
+  .att-entry {
+    width: 100%;
+  }
+  .att-segment button {
+    flex: 1;
+    padding: 6px;
+    font-size: 14px;
+  }
+  .att-card {
+    padding: 14px;
+  }
+  .att-actions > :is(.primary, .att-btn) {
+    flex: 1 1 auto;
+  }
+  .att-week .att-btn {
+    flex: 0 0 auto;
+  }
+  .att-tabs a {
+    font-size: 13px;
+  }
+  .att-card dl {
+    font-size: 13px;
+    gap: 9px;
+  }
+  .att-actions .hint {
+    width: 100%;
+  }
+}

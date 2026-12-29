@@ -204,7 +204,9 @@ test("Главная показывает неделю личных смен и 
   await expect(first).not.toContainText("15:30–21:00");
   const second = schedule.getByRole("list", { name: /^Смены на 24 октября/ });
   await expect(second).toContainText("Центральная");
-  await expect(second).toContainText("Описание отсутствует");
+  await expect(second).toContainText("Отсутствует");
+  await expect(first).toContainText("Способы отметки · QR-код");
+  await expect(second).toContainText("Способы отметки · QR-код");
   await noOverflow(page);
   const filter = page.getByLabel("Рабочая точка", { exact: true });
   await filter.selectOption("12");
